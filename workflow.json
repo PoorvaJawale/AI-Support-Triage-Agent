@@ -1,0 +1,277 @@
+{
+  "name": "AI Support Triage Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "support-triage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "id": "4382794b-10ed-433d-8d10-62a7d74fd264",
+      "name": "Webhook",
+      "webhookId": "e40d1530-f4c6-4e6c-bec5-8eb6f17de09a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "8865d514-4a90-41e3-a295-da1e4acea293",
+              "name": "customer_name",
+              "value": "={{ $json.body.customer_name }}",
+              "type": "string"
+            },
+            {
+              "id": "e591e980-c324-4df3-a734-c8d988f58e96",
+              "name": "email",
+              "value": "={{ $json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "d674c8fd-fd36-4561-b24d-f7d716d5e13a",
+              "name": "message",
+              "value": "={{ $json.body.message }}",
+              "type": "string"
+            },
+            {
+              "id": "fdf907c4-aa8e-48e1-9ceb-8b7e191123ae",
+              "name": "timestamp",
+              "value": "={{ $now }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [208, 0],
+      "id": "4cbeb5b4-f476-445e-80ab-53ecad19e394",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "id"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a customer support triage agent. \nAnalyze the customer message and return ONLY \na JSON object with no markdown:\n{\n  \"category\": \"billing/technical/account/general\",\n  \"urgency\": \"high/medium/low\",\n  \"sentiment\": \"frustrated/neutral/positive\",\n  \"summary\": \"one sentence summary\",\n  \"suggested_action\": \"what support should do\"\n}\n\nUse double quotes for all JSON keys and values. Never use single quotes."
+            },
+            {
+              "content": "={{ $json.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [416, 0],
+      "id": "f6881ce2-3b3c-427f-8a74-a3764c6c08ce",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $json.output[0].content[0].text;\nconst cleaned = response\n  .replace(/```json|```/g, '')\n  .replace(/'/g, '\"')\n  .trim();\nconst parsed = JSON.parse(cleaned);\nconst editData = $('Edit Fields').first().json;\n\nreturn [{\n  json: {\n    ...editData,\n    category: parsed.category,\n    urgency: parsed.urgency,\n    sentiment: parsed.sentiment,\n    summary: parsed.summary,\n    suggested_action: parsed.suggested_action\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [768, 0],
+      "id": "af0304e9-daf8-4109-b1a8-9aaa5696b423",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "550b6bd7-33bc-4eaf-8401-6ff088c5c314",
+              "leftValue": "={{ $json.urgency }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [976, 0],
+      "id": "5df3b2af-aa3d-40de-86b1-b8de2b3d26c2",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_ALERT_EMAIL@gmail.com",
+        "subject": "=HIGH URGENCY: {{ $json.category }} issue from {{ $json.customer_name }}",
+        "message": "=Customer: {{ $json.customer_name }}<br>\nEmail: {{ $json.email }}<br>\nCategory: {{ $json.category }}<br>\nUrgency: HIGH<br>\nSentiment: {{ $json.sentiment }}<br><br>\nOriginal Message:<br>\n{{ $json.message }}<br><br>\nAI Summary: {{ $json.summary }}<br><br>\nSuggested Action: {{ $json.suggested_action }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [1184, -96],
+      "id": "040c2fb8-8b37-4c64-a300-ff475395e4b1",
+      "name": "Send a message",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "list",
+          "cachedResultName": "support-tickets"
+        },
+        "text": "=New Support Ticket 🎫\n\n*Customer:* {{ $json.customer_name }}\n*Email:* {{ $json.email }}\n*Category:* {{ $json.category }}\n*Urgency:* {{ $json.urgency }}\n*Sentiment:* {{ $json.sentiment }}\n\n*Summary:* {{ $json.summary }}\n\n*Action Needed:* {{ $json.suggested_action }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.4,
+      "position": [1184, 96],
+      "id": "baff64dc-5abd-4a02-a621-837fcaa35d87",
+      "name": "Send a message1",
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "support_tickets",
+          "mode": "list",
+          "cachedResultName": "support_tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "customer_name": "={{ $json.customer_name }}",
+            "email": "={{ $json.email }}",
+            "message": "={{ $json.message }}",
+            "category": "={{ $json.category }}",
+            "urgency": "={{ $json.urgency }}",
+            "sentiment": "={{ $json.sentiment }}",
+            "summary": "={{ $json.summary }}",
+            "suggested_action": "={{ $json.suggested_action }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            {"id": "id", "displayName": "id", "required": false, "defaultMatch": true, "display": true, "type": "number", "canBeUsedToMatch": true, "removed": true},
+            {"id": "customer_name", "displayName": "customer_name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "email", "displayName": "email", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "message", "displayName": "message", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "category", "displayName": "category", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "urgency", "displayName": "urgency", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "sentiment", "displayName": "sentiment", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "summary", "displayName": "summary", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "suggested_action", "displayName": "suggested_action", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true},
+            {"id": "created_at", "displayName": "created_at", "required": false, "defaultMatch": false, "display": true, "type": "dateTime", "canBeUsedToMatch": true}
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [1392, 96],
+      "id": "47385d96-f673-4277-aff2-5eefbfcc0bda",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"ticket_id\": \"{{ $json.id }}\",\n  \"category\": \"{{ $json.category }}\",\n  \"urgency\": \"{{ $json.urgency }}\",\n  \"message\": \"Your request has been received and routed to our team\",\n  \"summary\": \"{{ $json.summary }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [1600, 96],
+      "id": "ca0677a8-5455-4dee-bcf3-818c7aaa114b",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "Edit Fields", "type": "main", "index": 0}]]
+    },
+    "Edit Fields": {
+      "main": [[{"node": "Message a model", "type": "main", "index": 0}]]
+    },
+    "Message a model": {
+      "main": [[{"node": "Code in JavaScript", "type": "main", "index": 0}]]
+    },
+    "Code in JavaScript": {
+      "main": [[{"node": "If", "type": "main", "index": 0}]]
+    },
+    "If": {
+      "main": [
+        [{"node": "Send a message", "type": "main", "index": 0}],
+        [{"node": "Send a message1", "type": "main", "index": 0}]
+      ]
+    },
+    "Send a message1": {
+      "main": [[{"node": "Insert rows in a table", "type": "main", "index": 0}]]
+    },
+    "Insert rows in a table": {
+      "main": [[{"node": "Respond to Webhook", "type": "main", "index": 0}]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "YOUR_N8N_INSTANCE_ID"
+  },
+  "tags": []
+}
