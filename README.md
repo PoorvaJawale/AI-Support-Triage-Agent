@@ -19,6 +19,8 @@ An n8n workflow that automatically triages customer support messages using AI �
 
 ## Workflow Architecture
 
+![Workflow Architecture](workflow.png)
+
 ```
 Webhook → Edit Fields → OpenAI (GPT-4o-mini) → Code (parse) → IF (urgency check)
                                                                     ↓           ↓
